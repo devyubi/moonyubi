@@ -1,0 +1,133 @@
+"use client";
+
+import Link from "next/link";
+import ThemeToggle from "./ThemeToggle";
+import { supabase } from "@/lib/supabase";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { Search } from "lucide-react";
+import type { User } from "@supabase/supabase-js";
+
+function Header() {
+  const [user, setUser] = useState<User | null>(null);
+  const [nickname, setNickname] = useState<string>("");
+  const [search, setSearch] = useState<string>("");
+  const router = useRouter();
+
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data }) => {
+      const currentUser = data.session?.user ?? null;
+      setUser(currentUser);
+
+      if (currentUser) {
+        const { data: profile } = await supabase
+          .from("user_profiles")
+          .select("nickname")
+          .eq("id", currentUser.id)
+          .single();
+
+        if (profile) setNickname(profile.nickname);
+      }
+    });
+
+    // 로그인/로그아웃 이벤트
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      async (_event, session) => {
+        const currentUser = session?.user ?? null;
+        setUser(currentUser);
+
+        if (currentUser) {
+          const { data: profile } = await supabase
+            .from("user_profiles")
+            .select("nickname")
+            .eq("id", currentUser.id)
+            .single();
+
+          if (profile) setNickname(profile.nickname);
+        } else {
+          setNickname("");
+        }
+      }
+    );
+
+    return () => {
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setUser(null);
+    setNickname("");
+    router.push("");
+  };
+
+  const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!search.trim()) return;
+    router.push(`/search?query=${encodeURIComponent(search)}`);
+    setSearch("");
+  };
+
+  return (
+    <header className="flex justify-between items-center px-6 py-4 border-b bg-white text-gray-800 dark:bg-neutral-900 dark:text-gray-100">
+      {/* 로고 + 검색 */}
+      <div className="flex gap-2 items-center w-full max-w-3xl">
+        <Link
+          href="/"
+          className="text-xl font-bold hover:text-blue-600 dark:hover:text-blue-400 transition"
+        >
+          Moonyubi
+        </Link>
+
+        {/* 검색창 */}
+        <form onSubmit={handleSearch} className="flex-1 mx-6">
+          <div className="relative">
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="검색어를 입력하세요."
+              className="w-full rounded-lg border px-4 py-2 pr-10 
+                         bg-white text-gray-800 
+                         dark:bg-neutral-800 dark:text-gray-100
+                         focus:border-blue-500 dark:focus:border-blue-400
+                         focus:ring-2 focus:ring-blue-200 dark:focus:ring-blue-600"
+            />
+            <button
+              type="submit"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:text-gray-300 dark:hover:text-white"
+            >
+              <Search size={18} />
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* 사용자 메뉴 */}
+      <div className="flex gap-3 items-center">
+        {user ? (
+          <>
+            <span className="text-sm font-medium">{nickname || "사용자"}</span>
+            <button
+              onClick={handleLogout}
+              className="text-red-500 dark:text-red-400 hover:underline"
+            >
+              로그아웃
+            </button>
+          </>
+        ) : (
+          <Link
+            href="/login"
+            className="text-blue-500 dark:text-blue-400 hover:underline"
+          >
+            로그인
+          </Link>
+        )}
+        <ThemeToggle />
+      </div>
+    </header>
+  );
+}
+
+export default Header;
