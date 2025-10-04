@@ -49,4 +49,6 @@ npx tailwindcss init -p
 npm install framer-motion
 
 npm install lucide-react
+
+npm install antd @ant-design/icons
 ```

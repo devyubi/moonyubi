@@ -6,62 +6,79 @@ import { supabase } from "@/lib/supabase";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
-import type { User } from "@supabase/supabase-js";
+import type { User, Session, AuthChangeEvent } from "@supabase/supabase-js";
+import type { UserProfile } from "@/types/db";
 
 function Header() {
   const [user, setUser] = useState<User | null>(null);
   const [nickname, setNickname] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+
   const router = useRouter();
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data }) => {
-      const currentUser = data.session?.user ?? null;
-      setUser(currentUser);
+    if (!supabase) return;
 
-      if (currentUser) {
-        const { data: profile } = await supabase
-          .from("user_profiles")
-          .select("nickname")
-          .eq("id", currentUser.id)
-          .single();
+    // 현재 세션 가져오기
+    supabase.auth
+      .getSession()
+      .then(({ data }: { data: { session: Session | null } }) => {
+        const currentUser = data.session?.user ?? null;
+        setUser(currentUser);
 
-        if (profile) setNickname(profile.nickname);
-      }
-    });
+        if (currentUser) {
+          supabase
+            .from("user_profiles")
+            .select("nickname")
+            .eq("id", currentUser.id)
+            .single()
+            .then(({ data, error }) => {
+              if (!error && data) {
+                const profile = data as UserProfile;
+                setNickname(profile.nickname);
+              }
+            });
+        }
+      });
 
-    // 로그인/로그아웃 이벤트
-    const { data: listener } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
+    // 로그인/로그아웃 이벤트 구독
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(
+      async (_event: AuthChangeEvent, session: Session | null) => {
         const currentUser = session?.user ?? null;
         setUser(currentUser);
 
         if (currentUser) {
-          const { data: profile } = await supabase
+          const { data, error } = await supabase
             .from("user_profiles")
             .select("nickname")
             .eq("id", currentUser.id)
             .single();
 
-          if (profile) setNickname(profile.nickname);
+          if (!error && data) {
+            const profile = data as UserProfile;
+            setNickname(profile.nickname);
+          }
         } else {
           setNickname("");
         }
       }
     );
 
-    return () => {
-      listener.subscription.unsubscribe();
-    };
+    return () => subscription.unsubscribe();
   }, []);
 
+  // 로그아웃
   const handleLogout = async () => {
+    if (!supabase) return;
     await supabase.auth.signOut();
     setUser(null);
     setNickname("");
-    router.push("");
+    router.push("/"); // 홈으로 이동
   };
 
+  // 검색
   const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!search.trim()) return;
